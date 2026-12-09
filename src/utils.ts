@@ -9,9 +9,13 @@ export function getConfigFilePath() {
 
   const configPath = path.join(configDir, 'config.json')
 
-  if (!fs.existsSync(configDir)) {
-    fs.ensureFileSync(configPath)
-    fs.writeFileSync(configPath, JSON.stringify({}))
+  // The folder may already exist without config.json, for example when another tool created it.
+  // config.json holds the access token, so only the user may read the folder and the file.
+  fs.mkdirSync(configDir, {mode: 0o700, recursive: true})
+  try {
+    fs.writeFileSync(configPath, JSON.stringify({}), {flag: 'wx', mode: 0o600})
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
 
   return configPath
@@ -22,11 +26,15 @@ export function setAccessTokenConfig(token: string) {
   const configContent = fs.readFileSync(configFilePath, 'utf8')
   const newConfigFile = JSON.parse(configContent)
   newConfigFile.accessToken = token
-  fs.writeFile(configFilePath, JSON.stringify(newConfigFile, null, 2), err => {
-    if (err) {
-      throw err
-    }
-  })
+
+  // Write a private copy, then swap it in, so a failed write never leaves a broken or readable file.
+  const temporaryPath = `${configFilePath}.${process.pid}.tmp`
+  try {
+    fs.writeFileSync(temporaryPath, JSON.stringify(newConfigFile, null, 2), {flag: 'wx', mode: 0o600})
+    fs.renameSync(temporaryPath, configFilePath)
+  } finally {
+    fs.rmSync(temporaryPath, {force: true})
+  }
 }
 
 export function safeStdinRead() {
