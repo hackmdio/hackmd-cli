@@ -26,13 +26,35 @@ export function setAccessTokenConfig(token: string) {
   newConfigFile.accessToken = token
 
   // Write a private copy, then swap it in, so a failed write never leaves a broken or readable file.
-  const temporaryPath = `${configFilePath}.${process.pid}.tmp`
+  // If config.json is a symlink, swap the file it points to, so the link and its target stay in step.
+  // The copy sits next to that file, because rename cannot move files across file systems.
+  const targetPath = resolveSymlinks(configFilePath)
+  const temporaryPath = `${targetPath}.${process.pid}.tmp`
   try {
     fs.writeFileSync(temporaryPath, JSON.stringify(newConfigFile, null, 2), {flag: 'wx', mode: 0o600})
-    fs.renameSync(temporaryPath, configFilePath)
+    fs.renameSync(temporaryPath, targetPath)
   } finally {
     fs.rmSync(temporaryPath, {force: true})
   }
+}
+
+// Returns the file that filePath leads to, following symlinks, even if that file does not exist yet.
+function resolveSymlinks(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+
+  // Something on the way is missing. If filePath is a link, follow it to the missing file.
+  let linkTarget: string
+  try {
+    linkTarget = fs.readlinkSync(filePath)
+  } catch {
+    return filePath
+  }
+
+  return resolveSymlinks(path.resolve(path.dirname(filePath), linkTarget))
 }
 
 export function safeStdinRead() {

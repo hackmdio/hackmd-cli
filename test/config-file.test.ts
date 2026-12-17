@@ -79,6 +79,35 @@ describe('Config file', () => {
     })
   }
 
+  if (!isWindows) {
+    it('updates the file config.json links to', () => {
+      const configDir = tempDir()
+      process.env.HMD_CLI_CONFIG_DIR = configDir
+      const configPath = path.join(configDir, 'config.json')
+      const targetPath = path.join(tempDir(), 'hackmd.json')
+      fs.writeJsonSync(targetPath, {accessToken: 'my-token'})
+      fs.symlinkSync(targetPath, configPath)
+
+      setAccessTokenConfig('')
+
+      expect(fs.lstatSync(configPath).isSymbolicLink()).to.equal(true)
+      expect(fs.readJsonSync(targetPath)).to.deep.equal({accessToken: ''})
+    })
+
+    it('creates the missing file config.json links to', () => {
+      const configDir = tempDir()
+      process.env.HMD_CLI_CONFIG_DIR = configDir
+      const configPath = path.join(configDir, 'config.json')
+      const targetDir = tempDir()
+      fs.symlinkSync(path.relative(configDir, path.join(targetDir, 'hackmd.json')), configPath)
+
+      setAccessTokenConfig('my-token')
+
+      expect(fs.lstatSync(configPath).isSymbolicLink()).to.equal(true)
+      expect(fs.readJsonSync(path.join(targetDir, 'hackmd.json'))).to.deep.equal({accessToken: 'my-token'})
+    })
+  }
+
   if (!isWindows && !isRoot) {
     it('returns the path when the folder is read-only and has no config.json', () => {
       const configDir = tempDir()
