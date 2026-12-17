@@ -7,24 +7,22 @@ import path from 'node:path'
 export function getConfigFilePath() {
   const configDir = process.env.HMD_CLI_CONFIG_DIR ? process.env.HMD_CLI_CONFIG_DIR || '' : path.join(homedir(), '.hackmd')
 
-  const configPath = path.join(configDir, 'config.json')
-
-  // The folder may already exist without config.json, for example when another tool created it.
-  // config.json holds the access token, so only the user may read the folder and the file.
-  fs.mkdirSync(configDir, {mode: 0o700, recursive: true})
-  try {
-    fs.writeFileSync(configPath, JSON.stringify({}), {flag: 'wx', mode: 0o600})
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-  }
-
-  return configPath
+  return path.join(configDir, 'config.json')
 }
 
 export function setAccessTokenConfig(token: string) {
   const configFilePath = getConfigFilePath()
-  const configContent = fs.readFileSync(configFilePath, 'utf8')
-  const newConfigFile = JSON.parse(configContent)
+
+  // The folder may already exist without config.json, for example when another tool created it.
+  // config.json holds the access token, so only the user may read the folder and the file.
+  fs.mkdirSync(path.dirname(configFilePath), {mode: 0o700, recursive: true})
+  let newConfigFile: Record<string, unknown> = {}
+  try {
+    newConfigFile = JSON.parse(fs.readFileSync(configFilePath, 'utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+
   newConfigFile.accessToken = token
 
   // Write a private copy, then swap it in, so a failed write never leaves a broken or readable file.

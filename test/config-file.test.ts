@@ -6,6 +6,8 @@ import {getConfigFilePath, setAccessTokenConfig} from '../src/utils'
 import {tempDir} from './utils'
 
 const isWindows = process.platform === 'win32'
+// root ignores file permissions, so read-only folders cannot be tested as root.
+const isRoot = process.getuid?.() === 0
 const permissions = (file: string) => fs.statSync(file).mode.toString(8).slice(-3)
 
 describe('Config file', () => {
@@ -20,14 +22,14 @@ describe('Config file', () => {
     else process.env.HMD_CLI_CONFIG_DIR = originalConfigDir
   })
 
-  it('creates config.json when the folder exists without it', () => {
-    const configDir = tempDir()
+  it('returns the path without creating the folder or config.json', () => {
+    const configDir = path.join(tempDir(), 'hackmd')
     process.env.HMD_CLI_CONFIG_DIR = configDir
 
     const configPath = getConfigFilePath()
 
     expect(configPath).to.equal(path.join(configDir, 'config.json'))
-    expect(fs.readJsonSync(configPath)).to.deep.equal({})
+    expect(fs.existsSync(configDir)).to.equal(false)
   })
 
   it('saves the access token when the folder exists without config.json', () => {
@@ -45,7 +47,6 @@ describe('Config file', () => {
     const configPath = path.join(configDir, 'config.json')
     fs.writeJsonSync(configPath, {hackmdAPIEndpointURL: 'https://example.com/v1'})
 
-    getConfigFilePath()
     setAccessTokenConfig('my-token')
 
     expect(fs.readJsonSync(configPath)).to.deep.equal({
@@ -59,10 +60,10 @@ describe('Config file', () => {
       const configDir = path.join(tempDir(), 'hackmd')
       process.env.HMD_CLI_CONFIG_DIR = configDir
 
-      const configPath = getConfigFilePath()
+      setAccessTokenConfig('my-token')
 
       expect(permissions(configDir)).to.equal('700')
-      expect(permissions(configPath)).to.equal('600')
+      expect(permissions(path.join(configDir, 'config.json'))).to.equal('600')
     })
 
     it('makes config.json private when saving the access token', () => {
@@ -75,6 +76,20 @@ describe('Config file', () => {
       setAccessTokenConfig('my-token')
 
       expect(permissions(configPath)).to.equal('600')
+    })
+  }
+
+  if (!isWindows && !isRoot) {
+    it('returns the path when the folder is read-only and has no config.json', () => {
+      const configDir = tempDir()
+      process.env.HMD_CLI_CONFIG_DIR = configDir
+      fs.chmodSync(configDir, 0o500)
+
+      try {
+        expect(getConfigFilePath()).to.equal(path.join(configDir, 'config.json'))
+      } finally {
+        fs.chmodSync(configDir, 0o700)
+      }
     })
   }
 })
