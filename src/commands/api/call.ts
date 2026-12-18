@@ -129,7 +129,6 @@ export default class CallCommand extends HackMDCommand {
         ...(ndjson ? {responseType: 'text' as const} : {}),
         throwOnError: true,
       })
-      if (!config.accessToken) setAccessTokenConfig(token)
       if (flags.include) {
         this.log(`HTTP ${response.status}`)
         for (const [name, value] of Object.entries(response.headers)) this.log(`${name}: ${value}`)
@@ -149,6 +148,16 @@ export default class CallCommand extends HackMDCommand {
       }
 
       this.error(failure.message ?? String(error))
+    }
+
+    // The request has already succeeded, so a failure to save the token must not fail the command:
+    // running it again could repeat the request, such as creating a second note.
+    if (!config.accessToken) {
+      try {
+        setAccessTokenConfig(token)
+      } catch (error) {
+        this.warn(`Could not save the access token: ${(error as Error).message}`)
+      }
     }
   }
 }

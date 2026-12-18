@@ -26,13 +26,14 @@ export default abstract class HackMDCommand extends Command {
 
     try {
       await APIClient.getMe()
-      if (!config.accessToken) {
-        setAccessTokenConfig(token)
-      }
-
-      return APIClient
     } catch {
       throw new Error('Please ensure your credentials are correct')
     }
+
+    if (!config.accessToken) {
+      setAccessTokenConfig(token)
+    }
+
+    return APIClient
   }
 }

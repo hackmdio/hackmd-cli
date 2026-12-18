@@ -7,26 +7,54 @@ import path from 'node:path'
 export function getConfigFilePath() {
   const configDir = process.env.HMD_CLI_CONFIG_DIR ? process.env.HMD_CLI_CONFIG_DIR || '' : path.join(homedir(), '.hackmd')
 
-  const configPath = path.join(configDir, 'config.json')
-
-  if (!fs.existsSync(configDir)) {
-    fs.ensureFileSync(configPath)
-    fs.writeFileSync(configPath, JSON.stringify({}))
-  }
-
-  return configPath
+  return path.join(configDir, 'config.json')
 }
 
 export function setAccessTokenConfig(token: string) {
   const configFilePath = getConfigFilePath()
-  const configContent = fs.readFileSync(configFilePath, 'utf8')
-  const newConfigFile = JSON.parse(configContent)
+
+  // The folder may already exist without config.json, for example when another tool created it.
+  // config.json holds the access token, so only the user may read the folder and the file.
+  fs.mkdirSync(path.dirname(configFilePath), {mode: 0o700, recursive: true})
+  let newConfigFile: Record<string, unknown> = {}
+  try {
+    newConfigFile = JSON.parse(fs.readFileSync(configFilePath, 'utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+
   newConfigFile.accessToken = token
-  fs.writeFile(configFilePath, JSON.stringify(newConfigFile, null, 2), err => {
-    if (err) {
-      throw err
-    }
-  })
+
+  // Write a private copy, then swap it in, so a failed write never leaves a broken or readable file.
+  // If config.json is a symlink, swap the file it points to, so the link and its target stay in step.
+  // The copy sits next to that file, because rename cannot move files across file systems.
+  const targetPath = resolveSymlinks(configFilePath)
+  const temporaryPath = `${targetPath}.${process.pid}.tmp`
+  try {
+    fs.writeFileSync(temporaryPath, JSON.stringify(newConfigFile, null, 2), {flag: 'wx', mode: 0o600})
+    fs.renameSync(temporaryPath, targetPath)
+  } finally {
+    fs.rmSync(temporaryPath, {force: true})
+  }
+}
+
+// Returns the file that filePath leads to, following symlinks, even if that file does not exist yet.
+function resolveSymlinks(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+
+  // Something on the way is missing. If filePath is a link, follow it to the missing file.
+  let linkTarget: string
+  try {
+    linkTarget = fs.readlinkSync(filePath)
+  } catch {
+    return filePath
+  }
+
+  return resolveSymlinks(path.resolve(path.dirname(filePath), linkTarget))
 }
 
 export function safeStdinRead() {
