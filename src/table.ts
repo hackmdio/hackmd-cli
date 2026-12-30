@@ -1,4 +1,4 @@
-import {Flags} from '@oclif/core'
+import {Errors, Flags} from '@oclif/core'
 import Table from 'cli-table3'
 import {orderBy} from 'natural-orderby'
 import {inspect} from 'node:util'
@@ -77,6 +77,18 @@ export function table<T extends object>(data: T[], definitions: Record<string, C
   }
 
   renderTable(rows, columns, options)
+}
+
+/**
+ * Runs the option checks of `table` without printing.
+ * Call it before a write, so that a mistyped filter cannot report a finished write as failed.
+ */
+export function checkTableOptions<T extends object>(definitions: Record<string, Column<T>>, options: Options): void {
+  try {
+    table([], definitions, {...options, printLine() {}})
+  } catch (error) {
+    throw new Errors.CLIError(error as Error)
+  }
 }
 
 function renderTable(
