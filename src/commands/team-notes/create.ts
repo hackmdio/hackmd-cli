@@ -8,7 +8,7 @@ import {
   commentPermission, editor, noteContent, noteDescription, notePermission, noteTags, noteTitle, parentFolderId, teamPath,
 } from '../../flags'
 import {openEditor} from '../../open-editor'
-import {table, tableFlags} from '../../table'
+import {checkTableOptions, table, tableFlags} from '../../table'
 import {safeStdinRead, temporaryMD} from '../../utils'
 
 export default class Create extends HackMDCommand {
@@ -50,6 +50,23 @@ raUuSTetT5uQbqQfLnz9lA A new note                       gvfz2UB5THiKABQJQnLs6Q n
 
   async run() {
     const {flags} = await this.parse(Create)
+    const columns = {
+      id: {
+        header: 'ID',
+      },
+      tags: {
+        get: (row: object) => ('tags' in row && Array.isArray(row.tags) ? row.tags : []).join(', '),
+      },
+      teamPath: {
+        header: 'Team path',
+      },
+      title: {},
+      userPath: {
+        header: 'User path',
+      },
+    }
+    checkTableOptions(columns, flags)
+
     const pipeString = safeStdinRead()
 
     const {commentPermission, content, description, parentFolderId, readPermission, tags, teamPath, title, writePermission} = flags
@@ -86,21 +103,7 @@ raUuSTetT5uQbqQfLnz9lA A new note                       gvfz2UB5THiKABQJQnLs6Q n
       const APIClient = await this.getAPIClient()
       const note = await APIClient.createTeamNote(teamPath, options as CreateNoteOptions)
 
-      table([note], {
-        id: {
-          header: 'ID',
-        },
-        tags: {
-          get: row => ('tags' in row ? row.tags ?? [] : []).join(', '),
-        },
-        teamPath: {
-          header: 'Team path',
-        },
-        title: {},
-        userPath: {
-          header: 'User path',
-        },
-      }, {
+      table([note], columns, {
         printLine: this.log.bind(this),
         ...flags,
       })

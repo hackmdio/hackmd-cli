@@ -11,7 +11,7 @@ import {
   parentFolderId,
   teamPath,
 } from '../../flags'
-import {table, tableFlags} from '../../table'
+import {checkTableOptions, table, tableFlags} from '../../table'
 
 export default class Create extends HackMDCommand {
   static description = 'Create a team folder'
@@ -52,35 +52,34 @@ a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d team-docs fc7a3d48-4a07-4cbf-bf4f-e65dd896e
       parentFolderId,
     }
 
+    const columns = Object.fromEntries([
+      [
+        'id',
+        {
+          header: 'ID',
+        },
+      ],
+      ['name', {}],
+      [
+        'parentFolderId',
+        {
+          header: 'Parent Folder ID',
+        },
+      ],
+      ['color', {}],
+      ['description', {}],
+      ['icon', {}],
+    ])
+    checkTableOptions(columns, flags)
+
     try {
       const APIClient = await this.getAPIClient()
       const folder = await APIClient.createTeamFolder(teamPath, payload)
 
-      table(
-        [folder],
-        Object.fromEntries([
-          [
-            'id',
-            {
-              header: 'ID',
-            },
-          ],
-          ['name', {}],
-          [
-            'parentFolderId',
-            {
-              header: 'Parent Folder ID',
-            },
-          ],
-          ['color', {}],
-          ['description', {}],
-          ['icon', {}],
-        ]),
-        {
-          printLine: this.log.bind(this),
-          ...flags,
-        },
-      )
+      table([folder], columns, {
+        printLine: this.log.bind(this),
+        ...flags,
+      })
     } catch (error) {
       this.log('Create team folder failed')
       this.error(error as Error)
